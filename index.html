@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nerede İzlenir? — Filmi bul, platforma git</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>tailwind.config={theme:{extend:{fontFamily:{sans:['Inter','ui-sans-serif','system-ui','sans-serif']}}}}</script>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{background:#09090b;color:#e4e4e7}
+.card{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.card:hover{transform:translateY(-4px)}
+.card:hover .frame{box-shadow:0 0 0 1px rgba(245,158,11,.6),0 18px 40px -14px rgba(245,158,11,.3)}
+.frame{transition:box-shadow .3s}
+#modal{transition:opacity .3s ease,visibility .3s}
+#modal.closed{opacity:0;visibility:hidden}
+#sheet{transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .45s}
+#modal.closed #sheet{transform:translateY(28px) scale(.97);opacity:0}
+</style>
+</head>
+<body class="font-sans antialiased min-h-screen">
+
+<nav class="sticky top-0 z-30 backdrop-blur-xl bg-zinc-950/75 border-b border-zinc-900">
+  <div class="max-w-6xl mx-auto px-5 h-14 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-7 h-7 rounded-md bg-amber-500 grid place-items-center text-zinc-950 text-sm font-bold">N</div>
+      <span class="font-semibold tracking-tight">Nerede İzlenir?</span>
+    </div>
+    <span class="text-xs text-zinc-500">Türkiye · Yasal platformlar</span>
+  </div>
+</nav>
+
+<main class="max-w-6xl mx-auto px-5">
+  <section class="pt-16 pb-10 max-w-2xl">
+    <h1 class="text-4xl sm:text-5xl font-semibold tracking-tight text-zinc-50 leading-[1.1]">Gördüğün filmi yaz.<br><span class="text-amber-500">Nerede izleneceğini</span> hemen gör.</h1>
+    <p class="mt-4 text-zinc-400">Türkiye'de hangi platformda yayınlandığını göster, tek tıkla o platformun arama sayfasına git.</p>
+    <div class="relative mt-8">
+      <svg class="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" autocomplete="off" placeholder="Film adı yaz…" class="w-full bg-zinc-900 border border-zinc-800 focus:border-amber-500 focus:ring-4 focus:ring-amber-500/10 outline-none rounded-xl pl-12 pr-4 py-3.5 placeholder-zinc-500 transition">
+    </div>
+    <div id="keybox" class="hidden mt-4 rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
+      <p class="text-sm text-zinc-300 font-medium">İsteğe bağlı: Türkçe özet, süre ve Türkiye yayın bilgisi için ücretsiz TMDB anahtarı ekle</p>
+      <p class="text-xs text-zinc-500 mt-1">themoviedb.org → Ayarlar → API bölümünden alabilirsin. Anahtar sadece bu tarayıcıda saklanır.</p>
+      <form id="keyform" class="mt-3 flex gap-2">
+        <input id="keyin" placeholder="TMDB API anahtarı" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-800 focus:border-amber-500 outline-none rounded-lg px-3 py-2 text-sm">
+        <button class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 text-sm font-semibold transition">Kaydet</button>
+      </form>
+      <p id="keyerr" class="hidden text-xs text-red-400 mt-2"></p>
+    </div>
+  </section>
+
+  <div class="flex items-center justify-between mb-5">
+    <h2 id="gridTitle" class="text-sm font-medium text-zinc-400">Popüler filmler</h2>
+    <button id="keyreset" class="hidden text-xs text-zinc-600 hover:text-zinc-300 transition">Anahtarı değiştir</button>
+  </div>
+  <div id="grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-4 gap-y-7"></div>
+  <div id="empty" class="hidden py-16 text-center"></div>
+
+  <footer class="mt-24 mb-10 pt-6 border-t border-zinc-900 text-xs text-zinc-600 leading-relaxed">
+    Film verileri ve kapaklar TMDB'den, yayın platformu bilgileri JustWatch kaynaklıdır. Bu ürün TMDB tarafından onaylanmamıştır. Yayın durumu değişebilir; bağımsız bir sitedir, platformlarla bağlantısı yoktur.
+  </footer>
+</main>
+
+<div id="modal" class="closed fixed inset-0 z-50 bg-zinc-950/85 backdrop-blur-md overflow-y-auto" aria-hidden="true">
+  <div id="backdrop" class="min-h-full grid place-items-center p-4 sm:p-8">
+    <div id="sheet" role="dialog" aria-modal="true" class="relative w-full max-w-4xl bg-zinc-900 border border-zinc-800 rounded-2xl overflow-hidden grid md:grid-cols-[300px_1fr]">
+      <button id="close" aria-label="Kapat" class="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-zinc-950/70 hover:bg-amber-500 hover:text-zinc-950 text-zinc-300 grid place-items-center transition">✕</button>
+      <div id="mPoster" class="hidden md:block"></div>
+      <div class="p-6 sm:p-9 flex flex-col min-h-[420px]">
+        <p id="mMeta" class="text-xs font-medium text-amber-500"></p>
+        <h3 id="mTitle" class="text-3xl font-semibold tracking-tight text-zinc-50 mt-2 pr-8"></h3>
+        <p id="mGenre" class="text-sm text-zinc-500 mt-1"></p>
+        <p id="mSum" class="mt-5 text-zinc-300 leading-relaxed text-[15px]"></p>
+        <div class="mt-auto pt-8">
+          <p class="text-xs font-medium text-zinc-500 mb-3" id="mPlatTitle">Türkiye'de izle</p>
+          <div id="mPlat" class="grid sm:grid-cols-2 gap-2.5"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API='https://api.themoviedb.org/3', IMG='https://image.tmdb.org/t/p/';
+const $=id=>document.getElementById(id);
+let KEY=''; try{KEY=localStorage.getItem('tmdb_key')||''}catch(e){}
+if(!KEY) KEY=''; // İstersen anahtarı buraya sabit yazabilirsin: KEY='...';
+
+const SEEDS=[
+['Oppenheimer',2023,'/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg','Oppenheimer'],
+['Interstellar',2014,'/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg','Interstellar'],
+['Dune',2021,'/d5NXSklXo0qyIYkgV94XAgMIckC.jpg','Dune'],
+['Inception',2010,'/ljsZTbVsrQSqZgWeep2B1QiDKuh.jpg','Inception'],
+['Kuru Otlar Üstüne',2023,null,'Kuru Otlar Üstüne'],
+['Parasite',2019,'/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg','Parazit'],
+['Whiplash',2014,'/7fn624j5lj3xTme2SgiLCeuedmO.jpg','Whiplash'],
+['Joker',2019,'/udDclJoHjfjb8Ekgsd4FDteOkCU.jpg','Joker'],
+['The Godfather',1972,'/3bhkrj58Vtu7enYsRolD1fZdja1.jpg','Baba'],
+['Fight Club',1999,'/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg','Dövüş Kulübü'],
+['Pulp Fiction',1994,'/d5iIlFn5s0ImszYzBPb8JPIfbXD.jpg','Ucuz Roman'],
+['Mad Max: Fury Road',2015,'/8tZYtuWezp8JbcsvHYO0O46tFbo.jpg','Mad Max: Fury Road'],
+['La La Land',2016,'/uDO8zWDhfWwoFdKS4fzkUJt0Rf0.jpg','La La Land'],
+['Blade Runner 2049',2017,'/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg','Blade Runner 2049'],
+['Portrait of a Lady on Fire',2019,'/2LquGwEhbg3soxfVMaRqHMXi2fa.jpg','Yanan Bir Genç Kızın Portresi'],
+['Poor Things',2023,'/kCGlIMHnOm8JPXq3rXM6c5wMxcT.jpg','Zavallı Şeyler']
+];
+const seedM=s=>({id:null,t:s[3],y:String(s[1]),p:s[2],q:s[0]});
+
+// Her platformun arama sayfası. home:true olanlarda site içi arama adresi doğrulanmadığı için ana sayfa açılır.
+const PL=[
+ {m:/netflix/i,n:'Netflix',u:q=>`https://www.netflix.com/search?q=${q}`},
+ {m:/amazon|prime/i,n:'Prime Video',u:q=>`https://www.primevideo.com/search/?phrase=${q}`},
+ {m:/apple/i,n:'Apple TV',u:q=>`https://tv.apple.com/tr/search?term=${q}`},
+ {m:/mubi/i,n:'MUBI',u:q=>`https://mubi.com/tr/search/films?query=${q}`},
+ {m:/max|hbo|blu/i,n:'HBO Max',u:q=>`https://www.hbomax.com/tr/tr/search?q=${q}`},
+ {m:/disney/i,n:'Disney+',u:()=>'https://www.disneyplus.com/tr-tr',home:1},
+ {m:/exxen/i,n:'Exxen',u:()=>'https://www.exxen.com',home:1},
+ {m:/tabii/i,n:'tabii',u:()=>'https://tabii.com',home:1},
+ {m:/gain/i,n:'GAİN',u:()=>'https://www.gain.tv',home:1}
+];
+const ALL=['netflix','amazon','apple','mubi','hbo'].map(k=>PL.find(p=>p.m.test(k)));
+
+const tm=async(path,params={})=>{
+  const u=new URL(API+path);
+  Object.entries({language:'tr-TR',...params}).forEach(([k,v])=>u.searchParams.set(k,v));
+  const h={};
+  if(KEY.length>60)h.Authorization='Bearer '+KEY; else u.searchParams.set('api_key',KEY);
+  const r=await fetch(u,{headers:h});
+  if(!r.ok)throw new Error(r.status);
+  return r.json();
+};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>s.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
+const mapM=m=>({id:m.id,t:m.title,y:(m.release_date||'').slice(0,4),p:m.poster_path});
+
+function fallback(m){
+  return `<div class="absolute inset-0 bg-zinc-900 p-4 flex flex-col justify-end"><div class="w-6 h-px bg-amber-500 mb-3"></div><p class="font-semibold text-zinc-200 leading-tight">${esc(m.t)}</p><p class="text-xs text-zinc-500 mt-1">${esc(m.y)}</p></div>`;
+}
+function posterBox(m,size){
+  const img=m.p?`<img src="${IMG+size+m.p}" alt="${esc(m.t)} afişi" loading="lazy" class="absolute inset-0 w-full h-full object-cover" onerror="this.remove()">`:'';
+  return `<div class="frame relative aspect-[2/3] rounded-lg overflow-hidden ring-1 ring-zinc-800">${fallback(m)}${img}</div>`;
+}
+
+let movies=[],token=0;
+function renderGrid(list){
+  $('grid').innerHTML=list.map((m,i)=>`<button data-i="${i}" class="card text-left">${posterBox(m,'w342')}<p class="mt-2.5 text-sm font-medium text-zinc-100 truncate">${esc(m.t)}</p><p class="text-xs text-zinc-500">${esc(m.y)}</p></button>`).join('');
+  movies=list;
+}
+function skeleton(){
+  $('grid').innerHTML=Array.from({length:10},()=>`<div><div class="aspect-[2/3] rounded-lg bg-zinc-900 animate-pulse"></div><div class="mt-2.5 h-3 w-2/3 rounded bg-zinc-900 animate-pulse"></div></div>`).join('');
+}
+function noKey(){
+  $('keybox').classList.toggle('hidden',!!KEY);
+  $('keyreset').classList.toggle('hidden',!KEY);
+}
+
+async function home(){
+  const t=++token; $('empty').classList.add('hidden'); $('gridTitle').textContent='Popüler filmler';
+  if(!KEY){renderGrid(SEEDS.map(seedM));return;}
+  skeleton();
+  try{
+    const res=await Promise.all(SEEDS.map(([q,y])=>tm('/search/movie',{query:q,year:y}).then(r=>r.results[0]).catch(()=>null)));
+    if(t!==token)return;
+    renderGrid(res.map((r,i)=>r?mapM(r):seedM(SEEDS[i])));
+  }catch(e){keyFail(e);}
+}
+function keyFail(e){
+  if(String(e.message)==='401'){KEY='';try{localStorage.removeItem('tmdb_key')}catch(_){}
+    noKey();$('keyerr').textContent='Anahtar geçersiz görünüyor. Kontrol edip tekrar dene.';$('keyerr').classList.remove('hidden');
+    renderGrid(SEEDS.map(seedM));
+  }else{
+    $('grid').innerHTML='';$('empty').classList.remove('hidden');
+    $('empty').innerHTML='<p class="text-zinc-300">Veriler yüklenemedi.</p><p class="text-sm text-zinc-500 mt-1">İnternet bağlantını kontrol et. Dosyayı sandbox/önizleme dışında, kendi tarayıcında açmalısın.</p>';
+  }
+}
+function platformLinks(q){
+  const enc=encodeURIComponent(q);
+  return `<p class="col-span-full text-xs text-zinc-500 mb-1">Doğrudan platformlarda ara</p>`+ALL.map(p=>`<a href="${p.u(enc)}" target="_blank" rel="noopener noreferrer" class="px-4 py-3 rounded-lg bg-zinc-950 border border-zinc-800 hover:border-amber-500 text-sm font-medium transition flex justify-between">${p.n}<span class="text-zinc-500">↗</span></a>`).join('');
+}
+let timer;
+async function search(){
+  const raw=$('q').value.trim();
+  if(!raw){home();return;}
+  const t=++token; $('gridTitle').textContent='Arama sonuçları'; $('empty').classList.add('hidden');
+  if(!KEY){
+    const n=norm(raw), l=SEEDS.filter(x=>norm(x[0]+' '+x[3]).includes(n)).map(seedM);
+    renderGrid(l); if(!l.length){$('empty').classList.remove('hidden');$('empty').innerHTML=`<p class="text-zinc-300 mb-4">“${esc(raw)}” listede yok.</p><div class="max-w-md mx-auto grid grid-cols-2 gap-2 text-left">${platformLinks(raw)}</div>`;}
+    return;
+  }
+  skeleton();
+  try{
+    const r=await tm('/search/movie',{query:raw,include_adult:'false'});
+    if(t!==token)return;
+    const l=r.results.sort((a,b)=>b.popularity-a.popularity).slice(0,20).map(mapM);
+    renderGrid(l);
+    if(!l.length){$('empty').classList.remove('hidden');$('empty').innerHTML=`<p class="text-zinc-300">“${esc(raw)}” için film bulunamadı.</p>`;}
+  }catch(e){keyFail(e);}
+}
+
+async function openMovie(m){
+  $('mPoster').innerHTML=posterBox(m,'w500').replace('rounded-lg ring-1 ring-zinc-800','').replace('aspect-[2/3]','aspect-[2/3] h-full w-full');
+  $('mMeta').textContent=m.y; $('mTitle').textContent=m.t; $('mGenre').textContent=''; $('mSum').textContent=''; $('mPlatTitle').textContent="Türkiye'de izle";
+  $('mPlat').innerHTML='<div class="h-12 rounded-lg bg-zinc-800 animate-pulse"></div><div class="h-12 rounded-lg bg-zinc-800 animate-pulse"></div>';
+  $('modal').classList.remove('closed'); $('modal').setAttribute('aria-hidden','false'); document.body.style.overflow='hidden';
+  if(!m.id||!KEY){$('mSum').textContent='Özet ve Türkiye yayın bilgisi için TMDB anahtarı ekle. Şimdilik platformlarda arayabilirsin.';$('mPlatTitle').textContent='Platformlarda ara';$('mPlat').innerHTML=platformLinks(m.q||m.t);return;}
+  try{
+    const [d,en]=await Promise.all([tm(`/movie/${m.id}`,{append_to_response:'watch/providers'}),tm(`/movie/${m.id}`,{language:'en-US'})]);
+    if($('mTitle').textContent!==m.t)return;
+    $('mMeta').textContent=[d.release_date?.slice(0,4),d.runtime?d.runtime+' dk':''].filter(Boolean).join(' · ');
+    $('mGenre').textContent=(d.genres||[]).map(g=>g.name).join(' · ');
+    $('mSum').textContent=d.overview||'Bu film için Türkçe özet bulunamadı.';
+    const tr=d['watch/providers']?.results?.TR||{}, flat=tr.flatrate||[], q=encodeURIComponent(en.title||d.title);
+    if(flat.length){
+      $('mPlat').innerHTML=flat.map(p=>{
+        const pl=PL.find(x=>x.m.test(p.provider_name)), href=pl?pl.u(q):null;
+        const logo=p.logo_path?`<img src="${IMG}w92${p.logo_path}" alt="" class="w-8 h-8 rounded-md" onerror="this.remove()">`:'';
+        const inner=`<span class="flex items-center gap-3">${logo}<span class="font-medium text-zinc-100">${esc(p.provider_name)}</span></span><span class="text-sm text-zinc-500 group-hover:text-amber-500 transition">İzle ↗</span>`;
+        const cls='group flex items-center justify-between gap-3 px-4 py-3 rounded-lg bg-zinc-950 border border-zinc-800 hover:border-amber-500 transition';
+        return href?`<a href="${href}" target="_blank" rel="noopener noreferrer" class="${cls}">${inner}</a>`:`<div class="${cls} opacity-80">${inner.replace('İzle ↗','')}</div>`;
+      }).join('');
+    }else{
+      const other=[...(tr.rent||[]),...(tr.buy||[])].map(p=>p.provider_name);
+      $('mPlatTitle').textContent="Türkiye'de abonelikle yayında görünmüyor";
+      $('mPlat').innerHTML=`<p class="col-span-full text-sm text-zinc-400">${other.length?'Kiralama/satın alma: '+esc([...new Set(other)].join(', ')):'Şu an yasal bir yayın kaynağı bulunamadı.'}</p>`;
+    }
+  }catch(e){$('mPlat').innerHTML='<p class="col-span-full text-sm text-zinc-400">Yayın bilgisi yüklenemedi.</p>';}
+}
+function closeModal(){$('modal').classList.add('closed');$('modal').setAttribute('aria-hidden','true');document.body.style.overflow='';}
+
+$('q').addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(search,350)});
+$('grid').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)openMovie(movies[+b.dataset.i]);});
+$('close').addEventListener('click',closeModal);
+$('backdrop').addEventListener('click',e=>{if(e.target.id==='backdrop')closeModal();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
+$('keyform').addEventListener('submit',e=>{e.preventDefault();const v=$('keyin').value.trim();if(!v)return;KEY=v;try{localStorage.setItem('tmdb_key',v)}catch(_){}$('keyerr').classList.add('hidden');noKey();home();});
+$('keyreset').addEventListener('click',()=>{KEY='';try{localStorage.removeItem('tmdb_key')}catch(_){}noKey();home();});
+noKey();home();
+</script>
+</body>
+</html>
